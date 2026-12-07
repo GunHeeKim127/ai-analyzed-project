@@ -52,6 +52,7 @@ export default function LabConsolePage() {
   // AI Verification State
   const [aiBRunning, setAiBRunning] = useState<boolean>(false);
   const [aiBResultSummary, setAiBResultSummary] = useState<string>("");
+  const [handoffToken, setHandoffToken] = useState("");
 
   // Modal & Detail View States
   const [showRawJsonModal, setShowRawJsonModal] = useState<boolean>(false);
@@ -189,11 +190,17 @@ export default function LabConsolePage() {
 
   // Run Automated AI Verification
   const runAiBAutomatedHandoff = async () => {
+    const token = handoffToken.trim();
+    if (!token) return;
+    setHandoffToken("");
     setAiBRunning(true);
     setAiBResultSummary("AI B가 HANDOFF + 실제 소스코드를 교차 검증하는 중...");
 
     try {
-      const res = await fetch("/api/handoff-verify", { method: "POST" });
+      const res = await fetch("/api/handoff-verify", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const json = await res.json();
 
       if (json.success && json.data?.testResults) {
@@ -436,10 +443,19 @@ export default function LabConsolePage() {
                   >
                     🔄 REFRESH (LIVE)
                   </button>
+                  <label>
+                    운영자 토큰{" "}
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={handoffToken}
+                      onChange={(event) => setHandoffToken(event.target.value)}
+                    />
+                  </label>
                   <button
                     className="cli-btn cli-btn-ai"
                     onClick={runAiBAutomatedHandoff}
-                    disabled={aiBRunning}
+                    disabled={aiBRunning || !handoffToken.trim()}
                   >
                     {aiBRunning ? "🤖 AI B RUNNING..." : "🤖 RUN AI B AUTO-HANDOFF"}
                   </button>

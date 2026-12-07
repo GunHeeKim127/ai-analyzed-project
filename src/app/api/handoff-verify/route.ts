@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -15,7 +16,6 @@ const supabaseKey =
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   "";
-const supabase = createClient(supabaseUrl, supabaseKey);
 
 /**
  * ------------------------------------------------------------
@@ -230,7 +230,29 @@ function extractMetricVerificationSource(source: string): string {
   return limitText(sections.join("\n\n"), 8000);
 }
 
-export async function POST() {
+export async function POST(request: Request) {
+  const configuredToken = process.env.HANDOFF_VERIFY_TOKEN?.trim();
+  const headers = { "Cache-Control": "no-store" };
+  if (!configuredToken || configuredToken.length < 32) {
+    return NextResponse.json(
+      { success: false, error: "운영자 검증이 설정되지 않았습니다." },
+      { status: 503, headers }
+    );
+  }
+
+  const authorization = request.headers.get("authorization");
+  const presentedToken = authorization?.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : "";
+  const expectedDigest = createHash("sha256").update(configuredToken).digest();
+  const presentedDigest = createHash("sha256").update(presentedToken).digest();
+  if (!timingSafeEqual(presentedDigest, expectedDigest)) {
+    return NextResponse.json(
+      { success: false, error: "유효한 운영자 토큰이 필요합니다." },
+      { status: 401, headers }
+    );
+  }
+
   try {
     const geminiKey = process.env.GEMINI_API_KEY;
     const groqKey = process.env.GROQ_API_KEY;
@@ -413,6 +435,7 @@ ${metricVerificationSource}
 
     if (supabaseUrl && supabaseKey) {
       try {
+        const supabase = createClient(supabaseUrl, supabaseKey);
         // 1. 메인 로그 INSERT (test_execution_logs)
         const { data: logData, error: logErr } = await supabase
           .from("test_execution_logs")
